@@ -1,4 +1,4 @@
-.PHONY: build test clean fleetlift-worker fleetlift mcp-sidecar all temporal-dev temporal-up temporal-down temporal-logs sandbox-build agent-image kind-setup test-integration-k8s build-web dev-web opensandbox-up opensandbox-down opensandbox-logs init-local
+.PHONY: build test clean fleetlift-worker fleetlift mcp-sidecar all temporal-dev temporal-up temporal-down temporal-logs sandbox-build agent-image kind-setup test-integration-k8s build-web dev-web opensandbox-up opensandbox-down opensandbox-logs init-local stop start restart status up down reset
 
 # Build all binaries
 all: build
@@ -111,3 +111,40 @@ opensandbox-logs:
 # Run local setup wizard (builds agent image and CLI first, then runs wizard)
 init-local: sandbox-build fleetlift
 	bin/fleetlift init-local
+
+# ── Lifecycle ────────────────────────────────────────────────────────────────
+
+# Stop worker + server (does NOT stop docker-compose services)
+stop:
+	@pkill -f fleetlift-worker 2>/dev/null || true
+	@pkill -f fleetlift-server 2>/dev/null || true
+	@rm -f /tmp/fleetlift-worker.pid /tmp/fleetlift-server.pid
+	@echo "Worker + server stopped"
+
+# Start worker + server (requires docker-compose services running)
+start:
+	scripts/integration/start.sh
+
+# Rebuild and restart worker + server
+restart:
+	scripts/integration/restart.sh
+
+# Show status of all services
+status:
+	scripts/integration/status.sh
+
+# Bring up the full stack (docker-compose + build + worker/server)
+up:
+	docker compose up -d
+	scripts/integration/start.sh --build
+
+# Tear down everything (worker/server + docker-compose)
+down: stop
+	docker compose down
+
+# Full wipe and re-init (stop all, destroy volumes, re-provision)
+reset: stop
+	docker compose down -v
+	docker compose up -d
+	$(MAKE) init-local
+	scripts/integration/start.sh --build
